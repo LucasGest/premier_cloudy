@@ -5,7 +5,8 @@ const { fetchPlayer } = require('../lib/rank');
 const { postStrat, postTraining } = require('../lib/discord');
 const { FieldValue } = require('firebase-admin/firestore');
 
-// GET    /api/data                          → { joueurs, reglages, maps, strats, compos, matchs, dispos }
+// GET    /api/data                          → { joueurs, reglages, maps, strats, compos, matchs, dispos,
+//                                              reunions (administrateur seulement) }
 // PUT    /api/data  { collection, id, data } → enregistre (id vide = nouvelle strat ou nouveau
 //                                              match ; pour joueurs, toujours sa propre fiche)
 // PUT    /api/data  { collection: 'presence', id, data: { statut } } → sa présence à une séance
@@ -117,6 +118,16 @@ const SCHEMAS = {
     scoreNous: int(0, 30),
     scoreEux: int(0, 30),
     debrief: text(8000)
+  },
+  // Réunions d'équipe : plan et compte rendu, visibles par l'administrateur seul.
+  // Le plan est un texte : « ## » pour une partie, « - » pour un point,
+  // « [ ] » ou « [x] » pour une décision à cocher.
+  reunions: {
+    titre: (v) => text(80)(v).trim(),
+    date: (v) => (typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : ''),
+    heure: (v) => (typeof v === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(v) ? v : ''),
+    plan: text(8000),
+    compteRendu: text(4000)
   }
 };
 
@@ -142,13 +153,14 @@ const CAN_WRITE = {
   strats: (u) => u.igl,
   compos: (u) => u.igl,
   entrainements: (u) => u.igl,
-  matchs: (u) => u.admin
+  matchs: (u) => u.admin,
+  reunions: (u) => u.admin
 };
 // Collections où chaque document a un identifiant généré (une entrée par ajout).
-const LISTS = ['strats', 'matchs', 'entrainements'];
+const LISTS = ['strats', 'matchs', 'entrainements', 'reunions'];
 
 // Champs sans lesquels un document n'a pas de sens.
-const REQUIRED = { strats: ['map', 'nom', 'cote'], matchs: ['date', 'map'], entrainements: ['date', 'heure', 'type'] };
+const REQUIRED = { strats: ['map', 'nom', 'cote'], matchs: ['date', 'map'], entrainements: ['date', 'heure', 'type'], reunions: ['titre'] };
 
 function clean(collection, data) {
   const out = {};
@@ -165,6 +177,8 @@ module.exports = async (req, res) => {
     if (req.method === 'GET') {
       const result = {};
       for (const name of Object.keys(SCHEMAS)) {
+        // Les réunions ne sont envoyées qu'à l'administrateur.
+        if (name === 'reunions' && !user.admin) continue;
         const snap = await items(name).get();
         result[name] = {};
         snap.forEach((doc) => (result[name][doc.id] = doc.data()));

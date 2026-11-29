@@ -105,7 +105,7 @@
   // Mêmes droits que le serveur (qui reste seul juge) : sert à masquer les boutons inutiles.
   function can(collection) {
     if (['strats', 'compos', 'reglages', 'entrainements'].includes(collection)) return Boolean(state.me?.igl || state.me?.admin);
-    if (collection === 'matchs') return Boolean(state.me?.admin);
+    if (collection === 'matchs' || collection === 'reunions') return Boolean(state.me?.admin);
     return true;
   }
 
@@ -124,7 +124,7 @@
 
   function handleError(e) {
     if (e.auth) return showLogin(e);
-    toast(e.message === 'réservé' ? (e.collection === 'matchs' ? "Réservé à l'administrateur" : "Réservé à l'IGL") : e.message === 'séance introuvable' ? 'Cette séance a été supprimée' : "Échec de l'enregistrement, réessayez");
+    toast(e.message === 'réservé' ? (['matchs', 'reunions'].includes(e.collection) ?"Réservé à l'administrateur" : "Réservé à l'IGL") : e.message === 'séance introuvable' ? 'Cette séance a été supprimée' : "Échec de l'enregistrement, réessayez");
   }
 
   // ---------- Équipe ----------
@@ -1272,6 +1272,151 @@
     );
   }
 
+  // ---------- Réunions (administrateur seulement) ----------
+  // Plan de départ proposé pour la première réunion de l'équipe.
+  const PLAN_PREMIERE_REUNION = [
+    '## 1. Ouverture (3 min)',
+    "- On se pose pour fixer comment l'équipe fonctionne avant les matchs.",
+    "- Demander si quelqu'un veut ajouter un sujet à la fin.",
+    '## 2. Les rôles (12 min)',
+    '- Constat : 5 joueurs, aucun Contrôleur.',
+    '- Initiateur : ImoMezianaa. Sentinelle : M@x€nC€. Duelliste : Chiyan. Flex : La cacahuète et CatBoy Kara.',
+    '- Question : qui est prêt à smoker ?',
+    '[ ] Contrôleur principal :',
+    '[ ] Contrôleur de secours :',
+    '[ ] Un rôle clair par joueur et par map',
+    '## 3. Remplaçants et coach (5 min)',
+    '- Une seule absence et le match est perdu.',
+    '[ ] Recruter 1 ou 2 remplaçants (qui s\'en charge ?)',
+    '[ ] Un coach, oui ou non',
+    '## 4. Les entraînements (10 min)',
+    '[ ] Jours et heure (par exemple 2 soirs par semaine à 21h)',
+    '[ ] Durée des séances',
+    '[ ] Contenu : strats, aim, review',
+    '[ ] Map de la première séance (Haven, Corrode ou Summit)',
+    '## 5. Démo du site (8 min)',
+    '- Entraînements : les 4 présences (Présent, En retard, Peut-être, Absent) et les objectifs de séance.',
+    "- Le bilan après chaque séance et la barre d'assiduité.",
+    '- Maps : strats et tableau tactique. Compos : une par map.',
+    '- Le rappel du bot 2 h avant chaque séance.',
+    '## 6. Sécurité des comptes (3 min)',
+    "- Pas de skin changer, de cheat ni de fichier reçu en MP : un compte volé ou banni sort un joueur de l'équipe.",
+    '[ ] Tout le monde active la double authentification sur Riot et Discord',
+    '## 7. Les règles (3 min)',
+    '[ ] Prévenir de toute absence sur le site au plus tard la veille',
+    '[ ] Signaler un retard avec « En retard »',
+    "[ ] En vocal : les calls de l'IGL d'abord, pas de reproches pendant un round",
+    '## 8. Clôture (1 min)',
+    '[ ] Objectif de la saison :',
+    '- Relire les décisions et annoncer la première séance.'
+  ].join('\n');
+
+  const DECISION = /^\[( |x)\]\s?/i;
+
+  function reunionForm(id, r) {
+    const f = {
+      titre: h('input', { value: r.titre || '', maxlength: 80, required: true, placeholder: 'Réunion de rentrée...' }),
+      date: h('input', { type: 'date', value: r.date || todayIso() }),
+      heure: h('input', { type: 'time', value: r.heure || '18:30' }),
+      plan: h('textarea', { value: r.plan || '', maxlength: 8000, class: 'plan-input' }),
+      compteRendu: h('textarea', { value: r.compteRendu || '', maxlength: 4000, placeholder: 'Ce qui a été dit et décidé...', style: 'min-height:90px' })
+    };
+    return h(
+      'form',
+      { class: 'card', onsubmit: (e) => (e.preventDefault(), save('reunions', id, { titre: f.titre.value, date: f.date.value, heure: f.heure.value, plan: f.plan.value, compteRendu: f.compteRendu.value })) },
+      h('h3', null, id ? 'Modifier la réunion' : 'Nouvelle réunion'),
+      h('div', { class: 'form-grid' }, h('label', { class: 'field' }, 'Titre', f.titre), h('label', { class: 'field' }, 'Date', f.date), h('label', { class: 'field' }, 'Heure', f.heure)),
+      h('label', { class: 'field' }, 'Plan', f.plan),
+      h('p', { class: 'meta' }, '« ## » commence une partie, « - » un point à dire, « [ ] » une décision à cocher pendant la réunion.'),
+      h('label', { class: 'field' }, 'Compte rendu', f.compteRendu),
+      h('div', { class: 'toolbar' }, h('button', { class: 'btn btn-primary', type: 'submit' }, 'Enregistrer'), h('button', { class: 'btn', type: 'button', onclick: () => ((state.editing = null), render()) }, 'Annuler'))
+    );
+  }
+
+  // Cocher une décision réécrit sa ligne dans le plan, puis enregistre.
+  async function toggleDecision(id, r, lineIndex) {
+    const lines = (r.plan || '').split('\n');
+    lines[lineIndex] = lines[lineIndex].replace(DECISION, (m, c) => (c === ' ' ? '[x] ' : '[ ] '));
+    try {
+      const res = await Api.save('reunions', id, { ...r, plan: lines.join('\n') });
+      state.data.reunions[id] = res.data;
+      render();
+    } catch (e) {
+      handleError(e);
+    }
+  }
+
+  function planBlock(id, r) {
+    const out = [];
+    let list = null;
+    const flush = () => {
+      if (list) out.push(list);
+      list = null;
+    };
+    (r.plan || '').split('\n').forEach((raw, i) => {
+      const line = raw.trim();
+      if (!line) return flush();
+      if (line.startsWith('## ')) {
+        flush();
+        return out.push(h('h4', { class: 'plan-partie' }, line.slice(3)));
+      }
+      list = list || h('ul', { class: 'objectifs plan-points' });
+      if (DECISION.test(line)) {
+        const fait = /^\[x\]/i.test(line);
+        return list.append(h('li', { class: fait ? 'fait' : '' }, h('label', null, h('input', { type: 'checkbox', checked: fait, onchange: () => toggleDecision(id, r, i) }), line.replace(DECISION, ''))));
+      }
+      list.append(h('li', { class: 'plan-point' }, line.replace(/^-\s?/, '')));
+    });
+    flush();
+    return out;
+  }
+
+  function reunionCard(id, r) {
+    if (state.editing === `reunions:${id}`) return reunionForm(id, r);
+    const total = (r.plan || '').split('\n').filter((l) => DECISION.test(l.trim())).length;
+    const faites = (r.plan || '').split('\n').filter((l) => /^\[x\]/i.test(l.trim())).length;
+    const day = r.date ? new Date(r.date + 'T12:00:00').toLocaleDateString('fr-FR', { weekday: 'long', day: 'numeric', month: 'long' }) : '';
+    return h(
+      'article',
+      { class: 'card reunion' },
+      h(
+        'div',
+        { class: 'card-head' },
+        h('div', null, h('h3', null, r.titre), h('span', { class: 'meta' }, [day, r.heure && r.heure.replace(':', 'h'), total && `${faites}/${total} décisions prises`].filter(Boolean).join(' · '))),
+        h(
+          'div',
+          { class: 'toolbar' },
+          h('button', { class: 'btn', onclick: () => ((state.editing = `reunions:${id}`), render()) }, 'Modifier'),
+          h('button', { class: 'btn btn-danger', onclick: () => removeDoc('reunions', id, 'Supprimer cette réunion ?', 'Réunion supprimée') }, 'Supprimer')
+        )
+      ),
+      planBlock(id, r),
+      r.compteRendu && h('div', { class: 'bilan' }, h('strong', null, 'Compte rendu'), h('p', null, r.compteRendu)),
+      metaLine(r)
+    );
+  }
+
+  function viewReunions() {
+    const all = Object.entries(state.data.reunions || {}).sort((a, b) => `${b[1].date} ${b[1].heure}`.localeCompare(`${a[1].date} ${a[1].heure}`));
+    const nouvelle = state.editing === 'reunions:nouveau';
+    return h(
+      'div',
+      null,
+      h(
+        'div',
+        { class: 'record' },
+        h('div', null, h('strong', null, 'Réunions'), h('div', { class: 'meta' }, "Visible par l'administrateur seulement")),
+        !nouvelle && h('div', { class: 'toolbar' }, h('button', { class: 'btn btn-primary', onclick: () => ((state.editing = 'reunions:nouveau'), render()) }, 'Préparer une réunion'))
+      ),
+      h(
+        'div',
+        { class: 'matches' },
+        nouvelle && reunionForm(null, all.length ? {} : { titre: 'Première réunion Premier', plan: PLAN_PREMIERE_REUNION }),
+        all.length ? all.map(([id, r]) => reunionCard(id, r)) : !nouvelle && h('p', { class: 'empty-text' }, 'Aucune réunion pour le moment.')
+      )
+    );
+  }
+
   // ---------- Accueil ----------
   // Carte cliquable du résumé de la semaine : mène à l'onglet concerné.
   function homeCard(titre, valeur, detail, view, extra) {
@@ -1417,7 +1562,7 @@
   }
 
   // ---------- Rendu ----------
-  const VIEWS = { accueil: viewAccueil, equipe: viewEquipe, maps: viewMaps, compos: viewCompos, entrainements: viewEntrainements, matchs: viewMatchs };
+  const VIEWS = { accueil: viewAccueil, equipe: viewEquipe, maps: viewMaps, compos: viewCompos, entrainements: viewEntrainements, matchs: viewMatchs, reunions: viewReunions };
 
   // Change d'onglet ; l'onglet est gardé dans l'adresse (#maps...) pour
   // revenir au même endroit après un rechargement.
@@ -1428,8 +1573,32 @@
     window.scrollTo(0, 0);
   }
 
+  // Menu en deux rubriques, chacune avec son sous-menu. Réunions :
+  // administrateur seulement (le serveur ne les envoie qu'à lui).
+  const GROUPS = {
+    tactique: ['equipe', 'maps', 'compos'],
+    planning: ['entrainements', 'matchs', 'reunions']
+  };
+  const VIEW_LABELS = { equipe: 'Équipe', maps: 'Maps', compos: 'Compos', entrainements: 'Entraînements', matchs: 'Matchs', reunions: 'Réunions' };
+  const lastInGroup = {};
+  const groupOf = (view) => Object.keys(GROUPS).find((g) => GROUPS[g].includes(view)) || null;
+  const viewsOf = (group) => GROUPS[group].filter((v) => v !== 'reunions' || state.me?.admin);
+
+  function renderMenu() {
+    const group = groupOf(state.view);
+    if (group) lastInGroup[group] = state.view;
+    document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', (t.dataset.view ? t.dataset.view === state.view : t.dataset.group === group) ? 'true' : 'false'));
+    const sub = $('subtabs');
+    sub.hidden = !group;
+    sub.replaceChildren(
+      ...(group ? viewsOf(group) : []).map((v) =>
+        h('button', { class: 'subtab', type: 'button', 'aria-selected': v === state.view ? 'true' : 'false', onclick: () => go(v) }, VIEW_LABELS[v])
+      )
+    );
+  }
+
   function render() {
-    document.querySelectorAll('.tab').forEach((t) => t.setAttribute('aria-selected', t.dataset.view === state.view ? 'true' : 'false'));
+    renderMenu();
     const view = VIEWS[state.view]();
     // L'accueil a son propre résumé de la map de la semaine.
     $('view').replaceChildren(...[state.view !== 'accueil' && weekBanner(), view].filter(Boolean));
@@ -1469,7 +1638,10 @@
     location.replace('/');
   });
 
-  document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => go(t.dataset.view)));
+  // Une rubrique rouvre la dernière page consultée dedans, sinon la première.
+  document.querySelectorAll('.tab').forEach((t) =>
+    t.addEventListener('click', () => go(t.dataset.view || lastInGroup[t.dataset.group] || viewsOf(t.dataset.group)[0]))
+  );
 
   (async function start() {
     try {
@@ -1480,7 +1652,7 @@
       $('loader-text').textContent = `Chargement de l'équipe`;
       state.data = await Api.all();
       await minDelay;
-      for (const k of ['joueurs', 'reglages', 'maps', 'strats', 'compos', 'matchs', 'entrainements']) state.data[k] = state.data[k] || {};
+      for (const k of ['joueurs', 'reglages', 'maps', 'strats', 'compos', 'matchs', 'entrainements', 'reunions']) state.data[k] = state.data[k] || {};
       preloadMapImages();
       // L'onglet Maps s'ouvre sur la map de la semaine.
       if (state.data.reglages.site?.mapSemaine) state.map = state.data.reglages.site.mapSemaine;
@@ -1499,7 +1671,7 @@
       $('app').hidden = false;
       // Onglet demandé dans l'adresse (#maps...) ; sinon l'accueil.
       const asked = location.hash.slice(1);
-      if (VIEWS[asked]) state.view = asked;
+      if (VIEWS[asked] && (asked !== 'reunions' || me.admin)) state.view = asked;
       history.replaceState(null, '', location.pathname + (Api.demo && location.protocol !== 'file:' ? '?demo' : '') + `#${state.view}`);
       render();
       hideLoader();

@@ -40,11 +40,8 @@
       </div>
       <nav class="tabs" role="tablist">
         <button class="tab" role="tab" data-view="accueil">Accueil</button>
-        <button class="tab" role="tab" data-view="equipe">Équipe</button>
-        <button class="tab" role="tab" data-view="maps">Maps</button>
-        <button class="tab" role="tab" data-view="compos">Compos</button>
-        <button class="tab" role="tab" data-view="entrainements">Entraînements</button>
-        <button class="tab" role="tab" data-view="matchs">Matchs</button>
+        <button class="tab" role="tab" data-group="tactique">Tactique</button>
+        <button class="tab" role="tab" data-group="planning">Planning</button>
       </nav>
       <div class="user">
         <img class="avatar" id="user-avatar" alt="" hidden>
@@ -52,6 +49,9 @@
         <button class="link" id="logout" type="button">Déconnexion</button>
       </div>
     </header>
+
+    <!-- Sous-menu de la rubrique ouverte (Tactique ou Planning) -->
+    <nav class="subtabs" id="subtabs" hidden></nav>
 
     <p class="demo-banner" id="demo-banner" hidden>Mode démo : les données restent dans ce navigateur.</p>
 
