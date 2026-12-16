@@ -51,6 +51,8 @@ function tableau(v) {
   return {
     phases: phases.map((ph, i) => ({
       nom: typeof ph?.nom === 'string' && ph.nom.trim() ? ph.nom.trim().slice(0, 30) : `Étape ${i + 1}`,
+      // Explication de l'étape, affichée à côté du tableau quand elle est sélectionnée.
+      note: typeof ph?.note === 'string' ? ph.note.trim().slice(0, 2000) : '',
       items: (Array.isArray(ph?.items) ? ph.items : [])
         .slice(0, 120)
         .map((it) => ITEM[it?.t]?.(it))

@@ -442,6 +442,33 @@
     );
   }
 
+  // Tableau et texte d'une strat. Si les étapes ont leur propre texte, on n'affiche que
+  // celui de l'étape sélectionnée ; le plan général reste dépliable en dessous.
+  function stratText(s) {
+    const plan = s.plan ? h('p', { class: 'strat-plan' }, s.plan) : h('p', { class: 'empty-text' }, 'Pas encore de plan détaillé.');
+    if (!Tableau.hasContent(s.tableau)) return [plan];
+    const phases = s.tableau.phases;
+    if (!phases.some((ph) => ph.note)) return [Tableau.view(s.tableau, s.map), plan];
+    const title = h('h4', { class: 'phase-title' });
+    const note = h('p', { class: 'strat-plan' });
+    const onPhase = (i, ph) => {
+      title.textContent = `${i + 1}. ${ph.nom}`;
+      note.textContent = ph.note || "Pas de texte pour cette étape.";
+      note.classList.toggle('empty-text', !ph.note);
+    };
+    const board = Tableau.view(s.tableau, s.map, { onPhase });
+    return [
+      board,
+      h(
+        'div',
+        { class: 'strat-side' },
+        title,
+        note,
+        s.plan ? h('details', { class: 'strat-full' }, h('summary', null, 'Plan complet'), h('p', { class: 'strat-plan' }, s.plan)) : null
+      )
+    ];
+  }
+
   function stratForm(id, s, mapId) {
     const nom = h('input', { placeholder: 'Ex : Exec A rapide', value: s.nom || '', maxlength: 60, required: true });
     const cote = h('select', null, COTES.map((c) => h('option', { value: c.key, selected: c.key === (s.cote || (state.cote !== 'tous' ? state.cote : 'attaque')) }, c.titre)));
@@ -505,8 +532,7 @@
       h(
         'div',
         { class: Tableau.hasContent(s.tableau) ? 'strat-body with-board' : 'strat-body' },
-        Tableau.hasContent(s.tableau) && Tableau.view(s.tableau, s.map),
-        s.plan ? h('p', { class: 'strat-plan' }, s.plan) : h('p', { class: 'empty-text' }, 'Pas encore de plan détaillé.')
+        ...stratText(s)
       ),
       h(
         'div',

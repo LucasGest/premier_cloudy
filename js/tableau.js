@@ -143,7 +143,8 @@
   }
 
   // ---------- Aperçu avec lecture ----------
-  function view(board, mapId) {
+  // onPhase(i, phase) : appelé à chaque étape affichée (texte de l'étape à côté du tableau).
+  function view(board, mapId, { onPhase } = {}) {
     const id = `tb${++uid}`;
     const svg = buildSvg(mapId, id);
     const phases = board.phases;
@@ -157,6 +158,7 @@
       current = i;
       draw(svg, id, phases[i], prev);
       pills.querySelectorAll('button').forEach((b, j) => b.setAttribute('aria-pressed', j === i ? 'true' : 'false'));
+      onPhase?.(i, phases[i]);
     }
     function stop() {
       clearInterval(timer);
@@ -194,6 +196,17 @@
     const notice = h('span', { class: 'tb-notice', role: 'alert' });
     notice.hidden = true;
     const phase = () => board.phases[state.phase];
+    // Texte de l'étape en cours : un point d'annulation à l'entrée dans le champ, pas à chaque lettre.
+    const noteInput = h('textarea', {
+      class: 'tb-note',
+      maxlength: 2000,
+      placeholder: 'Ce qui se passe à cette étape : qui fait quoi, dans quel ordre.',
+      onfocus: () => snapshot(),
+      oninput: (e) => {
+        phase().note = e.target.value;
+        state.dirty = true;
+      }
+    });
 
     function snapshot() {
       history.push(JSON.stringify(board));
@@ -203,6 +216,7 @@
     }
     function redraw() {
       draw(svg, id, phase(), null);
+      if (document.activeElement !== noteInput) noteInput.value = phase().note || '';
       if (state.selected != null) svg.querySelector(`.it[data-index="${state.selected}"]`)?.classList.add('selected');
       renderPhases();
     }
@@ -453,6 +467,7 @@
           h('div', { class: 'tb-section' }, h('span', { class: 'meta' }, 'Camp des agents posés'), sideBar),
           h('div', { class: 'tb-section' }, h('span', { class: 'meta' }, 'Agent'), agentBar),
           h('div', { class: 'tb-section' }, h('span', { class: 'meta' }, 'Compétences'), utilBar),
+          h('div', { class: 'tb-section' }, h('span', { class: 'meta' }, "Texte de l'étape (affiché à côté du tableau)"), noteInput),
           h(
             'p',
             { class: 'meta tb-help' },
@@ -471,7 +486,8 @@
 
     function onKey(e) {
       if (e.key === 'Escape') close(false);
-      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') (e.preventDefault(), undo());
+      // Dans le texte de l'étape, Ctrl+Z annule la frappe (comportement normal du champ).
+      else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && e.target !== noteInput) (e.preventDefault(), undo());
       else if ((e.key === 'Delete' || e.key === 'Backspace') && state.selected != null && !/input|textarea/i.test(e.target.tagName)) (e.preventDefault(), deleteSelected());
     }
     let saving = false;
