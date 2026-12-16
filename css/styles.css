@@ -171,6 +171,13 @@ label.field { display: flex; flex-direction: column; gap: 4px; font-size: 13px; 
 .strat-full summary { cursor: pointer; color: var(--muted); font-size: 0.9rem; }
 .strat-full .strat-plan { margin-top: 8px; }
 .tb-note { min-height: 110px; font-size: 0.9rem; }
+/* Objectifs permanents (accueil et entraînements). */
+.objectifs-permanents { margin-bottom: 16px; }
+.objectifs-permanents h3 { margin: 0; }
+.objectifs-permanents .section-row { margin-bottom: 0; }
+.objectifs-permanents > .meta { margin: 4px 0 0; }
+.objectifs-permanents ol { margin: 8px 0 0; padding-left: 22px; display: grid; gap: 6px; }
+.objectifs-permanents .plan-input { min-height: 140px; }
 .board-view { display: flex; flex-direction: column; gap: 8px; }
 .board-frame { background: #0b0f13; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; aspect-ratio: 1; }
 .board-svg { display: block; width: 100%; height: 100%; }

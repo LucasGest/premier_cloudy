@@ -71,7 +71,15 @@ const SCHEMAS = {
     notes: text(300)
   },
   // Réglages de l'équipe (un seul document, "site") : la map de la semaine.
-  reglages: { mapSemaine: (v) => mapId(v) || '' },
+  reglages: {
+    mapSemaine: (v) => mapId(v) || '',
+    // Consignes valables tout le temps, affichées sur l'accueil et dans les entraînements.
+    objectifsPermanents: (v) =>
+      (Array.isArray(v) ? v : [])
+        .slice(0, 10)
+        .map((o) => text(200)(o).trim())
+        .filter(Boolean)
+  },
   // Une fiche par map : les notes générales. Les strats sont à part, une par document.
   maps: { notes: text(8000) },
   strats: {

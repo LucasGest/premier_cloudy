@@ -256,7 +256,7 @@
         {
           class: 'week-select',
           'aria-label': 'Choisir la map de la semaine',
-          onchange: (e) => save('reglages', 'site', { mapSemaine: e.target.value })
+          onchange: (e) => save('reglages', 'site', { ...state.data.reglages.site, mapSemaine: e.target.value })
         },
         h('option', { value: '' }, current ? 'Aucune map' : 'Choisir la map de la semaine'),
         window.MAPS.map((m) => h('option', { value: m.id, selected: m.id === current }, m.nom))
@@ -1282,6 +1282,49 @@
     );
   }
 
+  // Objectifs permanents : consignes valables tous les jours, pour toute l'équipe.
+  // Affichés sur l'accueil et en haut des entraînements ; l'IGL les modifie (un objectif par ligne).
+  function objectifsPermanents() {
+    const site = state.data.reglages.site || {};
+    const list = site.objectifsPermanents || [];
+    if (!list.length && !can('reglages')) return null;
+    if (state.editing === 'objectifs-permanents') {
+      const input = h('textarea', { class: 'plan-input', value: list.join('\n'), placeholder: 'Un objectif par ligne' });
+      return h(
+        'form',
+        {
+          class: 'card objectifs-permanents',
+          onsubmit: (e) => {
+            e.preventDefault();
+            const lines = input.value.split('\n').map((l) => l.trim()).filter(Boolean);
+            save('reglages', 'site', { ...site, objectifsPermanents: lines });
+          }
+        },
+        h('h3', null, 'Objectifs permanents'),
+        h('p', { class: 'meta' }, 'Un objectif par ligne, 10 au maximum.'),
+        input,
+        h(
+          'div',
+          { class: 'toolbar' },
+          h('button', { class: 'btn btn-primary', type: 'submit' }, 'Enregistrer'),
+          h('button', { class: 'btn', type: 'button', onclick: () => ((state.editing = null), render()) }, 'Annuler')
+        )
+      );
+    }
+    return h(
+      'section',
+      { class: 'card objectifs-permanents' },
+      h(
+        'div',
+        { class: 'section-row' },
+        h('h3', null, 'Objectifs permanents'),
+        can('reglages') && h('button', { class: 'btn', type: 'button', onclick: () => ((state.editing = 'objectifs-permanents'), render()) }, list.length ? 'Modifier' : 'Ajouter')
+      ),
+      h('p', { class: 'meta' }, "Pour toute l'équipe, tous les jours."),
+      list.length ? h('ol', null, list.map((o) => h('li', null, o))) : h('p', { class: 'empty-text' }, "Aucun objectif pour l'instant.")
+    );
+  }
+
   function viewEntrainements() {
     const today = todayIso();
     const all = Object.entries(state.data.entrainements).sort((a, b) => `${a[1].date} ${a[1].heure}`.localeCompare(`${b[1].date} ${b[1].heure}`));
@@ -1291,6 +1334,7 @@
     return h(
       'div',
       null,
+      objectifsPermanents(),
       h(
         'div',
         { class: 'record' },
@@ -1552,6 +1596,7 @@
       ),
       h('h2', { class: 'section-title' }, 'Cette semaine'),
       h('div', { class: 'home-grid' }, mapCard, seanceCard, disposCard, matchCard),
+      objectifsPermanents(),
       h('h2', { class: 'section-title' }, 'Le site, onglet par onglet'),
       h(
         'div',
