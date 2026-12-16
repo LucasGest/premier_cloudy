@@ -1,4 +1,4 @@
-const { requireUser } = require('../lib/access');
+const { requireUser, fetchMember, displayName, avatarUrl } = require('../lib/access');
 const { items } = require('../lib/firebase');
 const { fetchPlayer } = require('../lib/rank');
 
@@ -6,6 +6,9 @@ const { fetchPlayer } = require('../lib/rank');
 // de 6 heures.
 // Appelé par la page après son affichage ; renvoie les fiches mises à jour.
 const MAX_AGE_MS = 6 * 60 * 60 * 1000;
+// Pseudo et avatar Discord relus toutes les heures : un changement de pseudo sur le serveur
+// se voit sur le site sans que le joueur ait à refaire sa fiche.
+const NAME_MAX_AGE_MS = 60 * 60 * 1000;
 
 module.exports = async (req, res) => {
   res.setHeader('Cache-Control', 'no-store');
@@ -32,6 +35,23 @@ module.exports = async (req, res) => {
         patch.puuid = live?.puuid || doc.data().puuid || null;
         await doc.ref.update(patch);
         updated[doc.id] = { ...doc.data(), ...patch };
+      })
+    );
+
+    const nameStale = snap.docs.filter((doc) => !(Date.now() - Date.parse(doc.data().nameCheckedAt || 0) < NAME_MAX_AGE_MS));
+    await Promise.all(
+      nameStale.map(async (doc) => {
+        // Discord injoignable : on garde le pseudo actuel et on retentera au prochain affichage.
+        const member = await fetchMember(doc.id).catch(() => undefined);
+        if (member === undefined) return;
+        const patch = { nameCheckedAt: new Date().toISOString() };
+        // Parti du serveur (member null) : la fiche garde son dernier pseudo connu.
+        if (member) {
+          patch.discord = displayName(member);
+          patch.avatar = avatarUrl(member.user, member);
+        }
+        await doc.ref.update(patch);
+        updated[doc.id] = { ...doc.data(), ...updated[doc.id], ...patch };
       })
     );
 

@@ -1,6 +1,6 @@
 const crypto = require('crypto');
 const { createSession, readCookies, cookie, addCookie } = require('../lib/session');
-const { memberWithAccess } = require('../lib/access');
+const { memberWithAccess, displayName, avatarUrl } = require('../lib/access');
 
 const API = 'https://discord.com/api/v10';
 
@@ -50,8 +50,8 @@ module.exports = async (req, res) => {
 
     createSession(res, {
       id: user.id,
-      name: String(member.nick || user.global_name || user.username).slice(0, 40),
-      avatar: /^(a_)?[0-9a-f]{32}$/.test(user.avatar || '') ? `https://cdn.discordapp.com/avatars/${user.id}/${user.avatar}.png?size=64` : null
+      name: displayName(member, user),
+      avatar: avatarUrl(user, member)
     });
     back(res);
   } catch {

@@ -308,7 +308,15 @@
       h(
         'div',
         { class: 'player-head' },
-        p.avatar ? h('img', { class: 'avatar', src: p.avatar, alt: '' }) : h('span', { class: 'avatar avatar-empty' }, (p.discord || '?').slice(0, 1).toUpperCase()),
+        p.avatar
+          ? h('img', {
+              class: 'avatar',
+              src: p.avatar,
+              alt: '',
+              // Photo changée sur Discord depuis la dernière synchro : l'initiale en attendant.
+              onerror: (e) => e.target.replaceWith(h('span', { class: 'avatar avatar-empty' }, (p.discord || '?').slice(0, 1).toUpperCase()))
+            })
+          : h('span', { class: 'avatar avatar-empty' }, (p.discord || '?').slice(0, 1).toUpperCase()),
         h(
           'div',
           { class: 'player-name' },
@@ -341,17 +349,20 @@
 
   // Dispos du dernier sondage /dispos (lancé sur Discord, lu ici).
   const JOURS = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'];
+  // Réponses des joueurs de l'équipe seulement : celles d'un joueur sans fiche (parti) ne comptent pas.
+  const teamResponses = (poll) => Object.fromEntries(Object.entries(poll.responses).filter(([id]) => state.data.joueurs[id]));
   function disposSection() {
     const poll = state.data.dispos;
     const title = h('h2', { class: 'section-title' }, 'Dispos de la semaine');
     if (!poll) return h('section', null, title, h('p', { class: 'empty-text' }, "Aucun sondage pour l'instant. L'IGL le lance avec /dispos sur Discord."));
 
     const start = new Date(poll.monday + 'T12:00:00Z');
-    const nameOf = (id) => state.data.joueurs[id]?.discord || 'Joueur sans fiche';
+    const responses = teamResponses(poll);
+    const nameOf = (id) => state.data.joueurs[id].discord;
     const days = JOURS.map((jour, i) => {
       const date = new Date(start);
       date.setUTCDate(start.getUTCDate() + i);
-      const ids = Object.entries(poll.responses).filter(([, d]) => d.includes(i)).map(([id]) => id);
+      const ids = Object.entries(responses).filter(([, d]) => d.includes(i)).map(([id]) => id);
       return h(
         'div',
         { class: `dispo-day${ids.length >= 5 ? ' full' : ''}` },
@@ -360,7 +371,7 @@
         h('ul', null, ids.map((id) => h('li', null, nameOf(id))))
       );
     });
-    const answered = Object.keys(poll.responses).length;
+    const answered = Object.keys(responses).length;
     return h(
       'section',
       null,
@@ -1464,7 +1475,7 @@
     const poll = state.data.dispos;
     let disposCard;
     if (poll) {
-      const counts = JOURS.map((_, i) => Object.values(poll.responses).filter((d) => d.includes(i)).length);
+      const counts = JOURS.map((_, i) => Object.values(teamResponses(poll)).filter((d) => d.includes(i)).length);
       const best = Math.max(...counts);
       const jours = JOURS.filter((_, i) => counts[i] === best && best > 0);
       const repondu = state.me.id in poll.responses;
